@@ -2,6 +2,7 @@ import { useState, useEffect } from "react"
 import { useAuth } from "../contexts/AuthContext"
 import api from "../services/api"
 import { showSuccess, showError, showWarning } from "../utils/sweetAlert"
+import { hasPNAPJAccess } from "../utils/deptHelper";
 import { 
   hasDaftarAjuanApprovalAuthority,
   hasBeritaAcaraApprovalAuthority,
@@ -701,7 +702,7 @@ const Dashboard = ({ onNavigate, pendingApprovalByGroup = { 'limbah-b3': 0, 'rec
         )}
       </div>
 
-      {/* Download Lampiran Permohonan Section - Only visible for KL, APJ QA, APJ PN1 */}
+      {/* Download Lampiran Permohonan Section - Only visible for KL, APJ QA, APJ PN */}
       {downloadLampiranOptions.visible && (
       <div className="mt-8 bg-green-50 border border-green-200 rounded-lg p-6">
         <h2 className="text-xl font-semibold text-green-800 mb-4">Download Lampiran Permohonan</h2>
@@ -745,7 +746,7 @@ const Dashboard = ({ onNavigate, pendingApprovalByGroup = { 'limbah-b3': 0, 'rec
               })}
             </div>
           ) : (
-            // Single-select dropdown for APJ QA / APJ PN1 users (only their allowed groups)
+            // Single-select dropdown for APJ QA / APJ PN users (only their allowed groups)
             <select
               value={selectedGolonganGroups[0] || ''}
               onChange={(e) => setSelectedGolonganGroups(e.target.value ? [e.target.value] : [])}
@@ -822,8 +823,8 @@ const Dashboard = ({ onNavigate, pendingApprovalByGroup = { 'limbah-b3': 0, 'rec
             <p className="font-semibold">• User KL: Dapat mendownload data dari semua bagian untuk semua golongan</p>
           ) : userDepartment === 'QA' ? (
             <p className="font-semibold">• APJ QA: Dapat mendownload lampiran golongan Recall</p>
-          ) : userDepartment === 'PN1' ? (
-            <p className="font-semibold">• APJ PN1: Dapat mendownload lampiran golongan Precursor & OOT</p>
+          ) : hasPNAPJAccess(user) ? (
+            <p className="font-semibold">• APJ PN: Dapat mendownload lampiran golongan Precursor & OOT</p>
           ) : null}
         </div>
       </div>

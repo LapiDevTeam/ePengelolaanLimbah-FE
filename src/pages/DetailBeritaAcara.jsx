@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { dataAPI } from "../services/api";
 import { API_URL } from "../config/url";
 import { formatDateTimeID, formatDateID, formatTimeID } from "../utils/time";
+import { isPNApjEntry } from "../utils/deptHelper";
 import { getBaseUrl } from "../utils/urlHelper";
 import { TokenManager } from "../utils/tokenManager";
 import { useAuth } from "../contexts/AuthContext";
@@ -56,7 +57,7 @@ const DetailBeritaAcara = ({ onNavigate, beritaAcaraId, navigationData = {}, asM
   const [permohonanLoadingStates, setPermohonanLoadingStates] = useState({});
 
   // Determine if the Aksi column should be shown
-  // KL → always, APJ QA → recall only, APJ PN1 → precursor only
+  // KL → always, APJ QA → recall only, APJ PN → precursor only
   const downloadLampiranOpts = getDownloadLampiranOptions(user);
   const showAksiColumn = downloadLampiranOpts.visible && downloadLampiranOpts.availableGroups.includes(group);
 
@@ -64,7 +65,7 @@ const DetailBeritaAcara = ({ onNavigate, beritaAcaraId, navigationData = {}, asM
   }, [verificationTimeRange]);
 
   // Same rule as the "Tambah Berita Acara" button (BeritaAcara.jsx): KL (Appr_No 1/2) all groups,
-  // QA (Appr_No 3) only 'recall', PN1 (Appr_No 3) only 'recall-precursor'
+  // QA (Appr_No 3) only 'recall', PN (Appr_No 3) only 'recall-precursor'
   useEffect(() => {
     let mounted = true;
     const checkGenerateAccess = async () => {
@@ -82,12 +83,12 @@ const DetailBeritaAcara = ({ onNavigate, beritaAcaraId, navigationData = {}, asM
         );
         const inDept = (dept, apprNos) =>
           myEntries.some(
-            (e) => apprNos.includes(Number(e.Appr_No)) && String((e.Appr_DeptID || "").toUpperCase()) === dept
+            (e) => apprNos.includes(Number(e.Appr_No)) && (dept === "PN" ? isPNApjEntry(e) : String((e.Appr_DeptID || "").toUpperCase()) === dept)
           );
         const allowed =
           inDept("KL", [1, 2]) ||
           (group === "recall" && inDept("QA", [3])) ||
-          (group === "recall-precursor" && inDept("PN1", [3]));
+          (group === "recall-precursor" && inDept("PN", [3]));
         if (mounted) setCanGenerateBeritaAcara(allowed);
       } catch (err) {
         console.error("Error checking generate permission:", err);

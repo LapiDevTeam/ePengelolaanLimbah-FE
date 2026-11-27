@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { dataAPI } from "../services/api";
 import { useAuth } from "../contexts/AuthContext";
 import { toJakartaIsoFromLocal } from "../utils/time";
+import { isPNApjEntry } from "../utils/deptHelper";
 import { showSuccess, showError, showWarning, showInfo, showConfirmation } from "../utils/sweetAlert";
 import { showApiError } from "../utils/errorUi";
 import { isPemohon as checkIsPemohon } from "../constants/accessRights";
@@ -64,7 +65,7 @@ const FormBeritaAcara = ({ onNavigate, group }) => {
   // Check if current user is allowed to create Berita Acara via external approval API:
   //   - KL (Appr_No 1 or 2) → all groups
   //   - QA (Appr_No 3) → only 'recall'
-  //   - PN1 (Appr_No 3) → only 'recall-precursor'
+  //   - PN (APJ PN, Appr_No 3) → only 'recall-precursor'
   useEffect(() => {
     let mounted = true;
 
@@ -86,12 +87,12 @@ const FormBeritaAcara = ({ onNavigate, group }) => {
             Number(e.Appr_No) === 3 &&
             String((e.Appr_DeptID || '').toUpperCase()) === 'QA'
           );
-          const isPN1 = effectiveGroup === 'recall-precursor' && myEntries.some(e =>
+          const isPN = effectiveGroup === 'recall-precursor' && myEntries.some(e =>
             Number(e.Appr_No) === 3 &&
-            String((e.Appr_DeptID || '').toUpperCase()) === 'PN1'
+            isPNApjEntry(e)
           );
 
-          if (mounted) setIsCreatorAllowed(isKL || isQA || isPN1);
+          if (mounted) setIsCreatorAllowed(isKL || isQA || isPN);
         } else {
           if (mounted) setIsCreatorAllowed(false);
         }
@@ -349,7 +350,7 @@ const FormBeritaAcara = ({ onNavigate, group }) => {
       return;
     }
     if (!isCreatorAllowed) {
-      showError('Anda tidak memiliki hak untuk membuat Berita Acara. Hanya HSE (KL), QA, atau PN1 yang terdaftar yang dapat membuat.');
+      showError('Anda tidak memiliki hak untuk membuat Berita Acara. Hanya HSE (KL), QA, atau APJ PN yang terdaftar yang dapat membuat.');
       return;
     }
 

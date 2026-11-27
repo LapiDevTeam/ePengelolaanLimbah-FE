@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { dataAPI } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { formatDateTimeID } from '../utils/time';
+import { isAPJPNSignerRow } from '../utils/deptHelper';
 
 // Simple CSS icons as components
 const CheckIcon = () => (
@@ -202,7 +203,7 @@ const SigningWorkflowSteps = ({
               if (requiredApjRoles.length > 0) {
                 // Define all possible APJ roles
                 const allApjRoles = [
-                  { key: 'PN', title: 'APJ PN', deptFilter: 'PN1' },
+                  { key: 'PN', title: 'APJ PN', deptFilter: 'PN' },
                   { key: 'QA', title: 'APJ QA', deptFilter: 'QA' },
                   { key: 'HC', title: 'PJKPO', deptFilter: 'HC' }
                 ];
@@ -214,7 +215,9 @@ const SigningWorkflowSteps = ({
                   // Filter signers for this specific APJ role
                   const roleSigners = (step.signers || []).filter(s => {
                     const dept = (s.signer_dept_id || s.emp_DeptID || '').toString().toUpperCase();
-                    return dept === apjRole.deptFilter;
+                    return apjRole.deptFilter === 'PN'
+                      ? isAPJPNSignerRow({ Appr_ID: s.log_nik || s.signer_id, Appr_DeptID: dept, Appr_CC: s.signer_cc })
+                      : dept === apjRole.deptFilter;
                   });
 
                   // Find if any signer from this role has actually signed (similar to WorkflowSteps approach)

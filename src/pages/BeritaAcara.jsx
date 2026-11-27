@@ -3,6 +3,7 @@ import BeritaAcaraDataTable from "../components/BeritaAcaraDataTable";
 import { useAuth } from "../contexts/AuthContext";
 import { dataAPI } from "../services/api";
 import { showInfo } from "../utils/sweetAlert";
+import { isPNApjEntry } from "../utils/deptHelper";
 import { getBapPageAlias, normalizeBapGroup, saveBapFormContext } from "../utils/beritaAcaraContext";
 
 const BeritaAcara = ({ onNavigate, onPendingApprovalChange, pendingApprovalByGroup, group, viewMode }) => {
@@ -37,13 +38,13 @@ const BeritaAcara = ({ onNavigate, onPendingApprovalChange, pendingApprovalByGro
             Number(e.Appr_No) === 3 &&
             String((e.Appr_DeptID || '').toUpperCase()) === 'QA'
           );
-          // PN1 (Appr_No 3) → only for 'recall-precursor' group
-          const isPN1 = group === 'recall-precursor' && myEntries.some(e =>
+          // PN (APJ PN, Appr_No 3) → only for 'recall-precursor' group
+          const isPN = group === 'recall-precursor' && myEntries.some(e =>
             Number(e.Appr_No) === 3 &&
-            String((e.Appr_DeptID || '').toUpperCase()) === 'PN1'
+            isPNApjEntry(e)
           );
 
-          if (mounted) setIsCreatorAllowed(isKL || isQA || isPN1);
+          if (mounted) setIsCreatorAllowed(isKL || isQA || isPN);
         } else {
           if (mounted) setIsCreatorAllowed(false);
         }

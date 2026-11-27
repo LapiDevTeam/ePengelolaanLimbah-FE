@@ -12,6 +12,8 @@
  * across all pages and components.
  */
 
+import { hasPNAPJAccess } from '../utils/deptHelper';
+
 // =============================================================================
 // ROLE DEFINITIONS
 // =============================================================================
@@ -93,7 +95,9 @@ const normalizeUser = (user) => {
     role: user.role || null,
     log_NIK: user.log_NIK || null,
     Jabatan: user.Jabatan || null,
-    emp_DeptID: user.emp_DeptID ? String(user.emp_DeptID).toUpperCase() : null,
+    // APJ accounts in any PN* dept (e.g. APJ7 in PN2) are treated like PN1 for APJ PN access.
+    // Regular PN2 employees keep their own dept (not widened).
+    emp_DeptID: hasPNAPJAccess(user) ? PN1_DEPARTMENT_ID : (user.emp_DeptID ? String(user.emp_DeptID).toUpperCase() : null),
     emp_JobLevelID: user.emp_JobLevelID ? String(user.emp_JobLevelID).toLowerCase() : null,
     Job_LevelID: user.Job_LevelID != null ? Number(user.Job_LevelID) : null,
   };

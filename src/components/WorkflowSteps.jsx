@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { dataAPI } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { formatDateTimeID, toJakartaIsoFromLocal } from '../utils/time';
+import { isAPJPNSignerRow } from '../utils/deptHelper';
 
 // Simple CSS icons as components
 const CheckIcon = () => (
@@ -99,7 +100,7 @@ const WorkflowSteps = ({ requestId, currentStatus, requesterName, submittedAt, g
             
             // Special handling for APJ steps - distinguish between PN, QA, and HC/PJKPO
             if (stepLevel === 2 && (roleLabel.includes('APJ') || step.step_name?.includes('APJ') || step.step_name === 'PJKPO Approval')) {
-              if (roleLabel.includes('PN') || (step.Appr_DeptID && step.Appr_DeptID.toUpperCase() === 'PN1')) {
+              if (roleLabel.includes('PN') || (step.Appr_DeptID && isAPJPNSignerRow({ Appr_ID: step.approver_id, Appr_DeptID: step.Appr_DeptID, Appr_CC: 'APJ' }))) {
                 roleLabel = 'APJ PN';
               } else if (roleLabel.includes('QA') || (step.Appr_DeptID && step.Appr_DeptID.toUpperCase() === 'QA')) {
                 roleLabel = 'APJ QA';

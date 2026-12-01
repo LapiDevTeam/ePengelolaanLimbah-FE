@@ -19,6 +19,10 @@ import PrintPermohonan from "../pages/PrintPermohonan"
 import PrintBeritaAcara from "../pages/PrintBeritaAcara"
 import AuditLogDownload from "../pages/AuditLogDownload"
 import { getBapPageAlias, loadBapFormContext, normalizeBapGroup } from "../utils/beritaAcaraContext"
+import { useAuth } from "../contexts/AuthContext"
+import { usePendingApprovals, getAuthIdentityKey } from "../hooks/usePendingApprovals"
+
+const EMPTY_PENDING_COUNTS = { 'limbah-b3': 0, 'recall': 0, 'recall-precursor': 0 }
 
 // Get current page and id from URL
 const getCurrentPageFromURL = () => {
@@ -91,11 +95,6 @@ const MainLayout = () => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(true)
   const [pageData, setPageData] = useState(initial.id ? { id: initial.id } : initial.group ? initial : null) // Store data passed between pages
   const [hasPendingApproval, setHasPendingApproval] = useState(false)
-  const [pendingApprovalByGroup, setPendingApprovalByGroup] = useState({
-    'limbah-b3': 0,
-    'recall': 0,
-    'recall-precursor': 0
-  })
 
   useEffect(() => {
     // Handle browser back/forward buttons
@@ -113,41 +112,20 @@ const MainLayout = () => {
     }
   }, [])
 
+  // BAP pending-approval counters: per-group loading/error state, refetch when the
+  // auth identity becomes ready/changes and when the user returns to the dashboard.
+  const { user } = useAuth()
+  const { snapshot: pendingSnapshot, retry: retryPendingApproval } = usePendingApprovals({
+    identity: getAuthIdentityKey(user),
+    active: routePage === "dashboard",
+  })
+  const pendingApprovalByGroup = pendingSnapshot ? pendingSnapshot.counts : EMPTY_PENDING_COUNTS
+
+  // Update hasPendingApproval for backward compatibility (sidebar indicator)
+  const hasAnyPendingCount = pendingSnapshot ? pendingSnapshot.total > 0 : false
   useEffect(() => {
-    const fetchBeritaAcaraPendingApprovals = async () => {
-      try {
-        const groups = ['limbah-b3', 'recall', 'recall-precursor']
-        const results = await Promise.all(
-          groups.map(group => 
-            import('../services/api').then(module => module.default.getBeritaAcara({ page: 1, limit: 1000, group }))
-              .then(res => {
-                if (res.data.success) {
-                  const data = res.data.data || []
-                  const count = data.filter(row => row.can_sign === true).length
-                  return { group, count }
-                }
-                return { group, count: 0 }
-              })
-              .catch(() => ({ group, count: 0 }))
-          )
-        )
-
-        const counts = {}
-        results.forEach(({ group, count }) => {
-          counts[group] = count
-        })
-        setPendingApprovalByGroup(counts)
-        
-        // Update hasPendingApproval for backward compatibility
-        const hasAny = Object.values(counts).some(count => count > 0)
-        setHasPendingApproval(hasAny)
-      } catch (error) {
-        console.error('Error fetching Berita Acara pending approvals:', error)
-      }
-    }
-
-    fetchBeritaAcaraPendingApprovals()
-  }, [])
+    setHasPendingApproval(hasAnyPendingCount)
+  }, [hasAnyPendingCount])
 
   const handleNavigate = (page, data = null) => {
     // Update URL without page reload
@@ -193,7 +171,7 @@ const MainLayout = () => {
   const renderPage = () => {
     switch (routePage) {
       case "dashboard":
-        return <Dashboard onNavigate={handleNavigate} pendingApprovalByGroup={pendingApprovalByGroup} />
+        return <Dashboard onNavigate={handleNavigate} pendingApprovalByGroup={pendingApprovalByGroup} pendingApprovalState={pendingSnapshot} onRetryPendingApproval={retryPendingApproval} />
       case "daftar-ajuan":
         return <DaftarAjuan onNavigate={handleNavigate} pageData={pageData} />
       case "detail-ajuan":

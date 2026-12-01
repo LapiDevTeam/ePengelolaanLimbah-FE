@@ -14,7 +14,7 @@ import {
   getDownloadLampiranOptions
 } from "../constants/accessRights"
 
-const Dashboard = ({ onNavigate, pendingApprovalByGroup = { 'limbah-b3': 0, 'recall': 0, 'recall-precursor': 0 } }) => {
+const Dashboard = ({ onNavigate, pendingApprovalByGroup = { 'limbah-b3': 0, 'recall': 0, 'recall-precursor': 0 }, pendingApprovalState = null, onRetryPendingApproval = null }) => {
 
   /**
    * Get display position for a user.
@@ -540,13 +540,46 @@ const Dashboard = ({ onNavigate, pendingApprovalByGroup = { 'limbah-b3': 0, 'rec
         {/* Berita Acara Pending Approval Card - Only visible for users with Berita Acara approval authority */}
         {hasBeritaAcaraAuthority && (() => {
           const totalPending = Object.values(pendingApprovalByGroup).reduce((sum, count) => sum + count, 0)
-          if (totalPending === 0) return null
-          
+          const groupStates = pendingApprovalState ? pendingApprovalState.groups : {}
+          const groupNames = Object.keys(groupStates)
+          const isGroupLoading = (g) => groupStates[g] && (groupStates[g].status === 'loading' || groupStates[g].status === 'idle')
+          const loadingGroups = groupNames.filter(isGroupLoading)
+          const failedGroups = groupNames.filter((g) => groupStates[g].status === 'error')
+          const groupLabels = { 'limbah-b3': 'Limbah B3', 'recall': 'Recall', 'recall-precursor': 'Precursor & OOT' }
+          // Hidden only when every group answered successfully with zero (a true empty state)
+          if (totalPending === 0 && loadingGroups.length === 0 && failedGroups.length === 0) return null
+
           return (
             <div className="bg-white rounded-lg shadow p-6">
               <div className="mb-2">
                 <h3 className="text-lg font-semibold text-gray-900 mb-2">Berita Acara - Pending Approval</h3>
-                <p className="text-3xl font-bold text-orange-600">{totalPending}</p>
+                {totalPending === 0 && loadingGroups.length > 0 && failedGroups.length === 0 ? (
+                  <p className="text-sm text-gray-500" role="status">Memuat data...</p>
+                ) : totalPending === 0 ? (
+                  <p className="text-sm text-red-600" role="alert">Gagal memuat data</p>
+                ) : (
+                  <p className="text-3xl font-bold text-orange-600">
+                    {totalPending}{(failedGroups.length > 0) ? '+' : ''}
+                  </p>
+                )}
+                {totalPending > 0 && loadingGroups.length > 0 && (
+                  <p className="text-xs text-gray-500 mt-1" role="status">Memuat grup lainnya...</p>
+                )}
+                {failedGroups.length > 0 && (
+                  <div className="mt-2 flex items-center gap-2 text-xs text-red-600" role="alert">
+                    <span>
+                      {totalPending > 0 ? 'Sebagian data gagal dimuat' : 'Data gagal dimuat'}
+                      {' ('}{failedGroups.map((g) => groupLabels[g] || g).join(', ')}{').'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onRetryPendingApproval && onRetryPendingApproval()}
+                      className="underline font-semibold hover:text-red-800"
+                    >
+                      Coba lagi
+                    </button>
+                  </div>
+                )}
               </div>
               {totalPending > 0 && (
                 <div className="mt-4 pt-4 border-t border-gray-200 space-y-2">

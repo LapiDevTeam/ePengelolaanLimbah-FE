@@ -133,6 +133,7 @@ export const GOLONGAN_JENIS_FILTER_MAP = {
     'Kemasan bekas B3',
     'Sludge dari IPAL',
     'Aki/Baterai bekas',
+    'Produk jadi',
   ],
 };
 

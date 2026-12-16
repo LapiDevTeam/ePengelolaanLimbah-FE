@@ -851,7 +851,12 @@ const DetailAjuan = ({ onNavigate, applicationId, navigationData = {}, asModal =
           setShowFieldVerificationModal(false);
           refreshData();
         }}
-        ajuanData={{ 
+        onVerificationCancelled={() => {
+          // Keep the modal open (showFieldVerificationModal untouched); only refresh
+          // the detail data so status/stage shown behind it is authoritative again.
+          refreshData();
+        }}
+        ajuanData={{
           id: applicationId || data?.id, 
           noPermohonan: data?.noPermohonan,
           bagian: data?.details?.bagian || rawApiData?.bagian

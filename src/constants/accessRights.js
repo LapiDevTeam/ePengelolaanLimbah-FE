@@ -679,6 +679,42 @@ export const getUserVerificationRoles = (user, permohonanBagian) => {
   return eligibleRoles;
 };
 
+/**
+ * Job levels allowed to cancel an approved Verifikasi Lapangan slot.
+ * Explicit allowlist (NOT a numeric `<= 6` rule), mirrors the backend:
+ *   0 DIR, 1 PL, 2 HO, 3 MGR, 4 ASM, 5 SPV, 6 OFC   (7 STF is excluded)
+ * Source: DMS SignerTable.jsx numeric scale, eValidasi pelaksanaAccess.js, LMS Controller.js.
+ */
+const VERIFICATION_CANCEL_LEVELS = { 0: 'DIR', 1: 'PL', 2: 'HO', 3: 'MGR', 4: 'ASM', 5: 'SPV', 6: 'OFC' };
+
+/**
+ * UI HINT ONLY: whether to show the "Batalkan verifikasi" button.
+ * The backend re-checks the token identity (dept KL + allowlisted level + consistent
+ * text level) and is the only authority. Null / empty / invalid levels are rejected
+ * here instead of being coerced to 0.
+ *
+ * @param {object} user - User from AuthContext
+ * @returns {boolean}
+ */
+export const canCancelVerification = (user) => {
+  if (!user || !user.log_NIK) return false;
+
+  const dept = typeof user.emp_DeptID === 'string' ? user.emp_DeptID.trim().toUpperCase() : '';
+  if (dept !== 'KL') return false;
+
+  const raw = user.Job_LevelID;
+  let level = null;
+  if (typeof raw === 'number' && Number.isInteger(raw)) level = raw;
+  else if (typeof raw === 'string' && /^\s*\d{1,2}\s*$/.test(raw)) level = Number(raw.trim());
+  if (level === null || !Object.prototype.hasOwnProperty.call(VERIFICATION_CANCEL_LEVELS, level)) return false;
+
+  const text = user.emp_JobLevelID;
+  if (text !== undefined && text !== null && String(text).trim() !== '') {
+    if (String(text).trim().toUpperCase() !== VERIFICATION_CANCEL_LEVELS[level]) return false;
+  }
+  return true;
+};
+
 // =============================================================================
 // ALL PERMOHONAN TAB PERMISSIONS
 // =============================================================================

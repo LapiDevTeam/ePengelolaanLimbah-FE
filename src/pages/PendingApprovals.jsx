@@ -384,13 +384,25 @@ const PendingApprovals = ({ onNavigate }) => {
                         {/* InProgress status - show approve/reject for authorized users */}
                         {item.status === "InProgress" && (
                           <>
-                            <button
-                              className="px-3 py-1 text-xs bg-green-100 text-green-700 rounded hover:bg-green-200 transition-colors"
-                              onClick={() => handleApprove(item.id)}
-                              title="Approve"
-                            >
-                              Approve
-                            </button>
+                            {Number(item.currentStepLevel) === 3 ? (
+                              // Verifikasi Lapangan has 4 verification slots: a generic Approve
+                              // (no slot) is not allowed. Route the user to the detail view.
+                              <button
+                                className="px-3 py-1 text-xs bg-green-100 text-green-700 rounded hover:bg-green-200 transition-colors"
+                                onClick={() => setDetailModal({ isOpen: true, itemId: item.id })}
+                                title="Verifikasi Lapangan dilakukan per tahap melalui halaman detail"
+                              >
+                                Verifikasi
+                              </button>
+                            ) : (
+                              <button
+                                className="px-3 py-1 text-xs bg-green-100 text-green-700 rounded hover:bg-green-200 transition-colors"
+                                onClick={() => handleApprove(item.id)}
+                                title="Approve"
+                              >
+                                Approve
+                              </button>
+                            )}
                             <button
                               className="px-3 py-1 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200 transition-colors"
                               onClick={() => handleReject(item.id)}

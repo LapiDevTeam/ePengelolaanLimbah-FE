@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { dataAPI } from "../services/api";
-import { getUserVerificationRoles } from "../constants/accessRights";
+import { getUserVerificationRoles, canCancelVerification } from "../constants/accessRights";
 import { toJakartaIsoFromLocal, formatDateID } from "../utils/time";
-import { showWarning, showError, showSuccess } from "../utils/sweetAlert";
+import { showWarning, showError, showSuccess, showConfirmation } from "../utils/sweetAlert";
 
 // ─── Icons ───────────────────────────────────────────────────────────────────
 const XIcon = () => (
@@ -55,8 +55,13 @@ const CHECKLIST_ITEMS = [
 const isADGroup = (dept) => dept === "AD1" || dept === "AD2";
 
 // ─── Component ───────────────────────────────────────────────────────────────
-const QuickFieldVerificationModal = ({ isOpen, onClose, onComplete, ajuanData }) => {
+const QuickFieldVerificationModal = ({ isOpen, onClose, onComplete, onVerificationCancelled, ajuanData }) => {
   const { user } = useAuth();
+
+  // UI hint only (KL + Officer or higher). The backend decides from the token identity.
+  const showCancelButtons = canCancelVerification(user);
+  // Slot id currently being cancelled (prevents double click / parallel cancels)
+  const [cancellingRole, setCancellingRole] = useState(null);
 
   // Which roles can the currently-logged-in user approve?
   const eligibleRoleIds = ajuanData
@@ -74,6 +79,8 @@ const QuickFieldVerificationModal = ({ isOpen, onClose, onComplete, ajuanData })
   const [verifierListOpen, setVerifierListOpen] = useState(false);
   const [verifierTab, setVerifierTab] = useState(1);
   const [loadingData, setLoadingData] = useState(false);
+  // Bumped to force a reload of slot status from the backend (stale-state recovery)
+  const [reloadKey, setReloadKey] = useState(0);
 
   // ── Helper: eligible role IDs based on external approver data ─────────
   const getExternalUserEligibleRoles = useCallback((approver, permohonanDept) => {
@@ -122,6 +129,7 @@ const QuickFieldVerificationModal = ({ isOpen, onClose, onComplete, ajuanData })
               loaded[role.id] = {
                 status: "approved",
                 completedAt: role.approved_at,
+                historyId: role.history_id ?? null,
                 userInfo: { username: role.approver_id || "Unknown", name: role.approver_name || "Unknown" },
               };
               CHECKLIST_ITEMS.forEach((ci) => {
@@ -169,11 +177,17 @@ const QuickFieldVerificationModal = ({ isOpen, onClose, onComplete, ajuanData })
 
     load();
     return () => { cancelled = true; };
-  }, [isOpen, ajuanData, getExternalUserEligibleRoles]);
+  }, [isOpen, ajuanData, getExternalUserEligibleRoles, reloadKey]);
 
   // ── Derived state ─────────────────────────────────────────────────────
   const isRoleCompleted = (id) => verifications[id]?.status === "approved";
   const completedCount = Object.values(verifications).filter((v) => v.status === "approved").length;
+
+  // Slots 1/2 (Pemohon) may only be verified after slot 3 (Pelaksana KL) OR
+  // slot 4 (Officer/SPV KL) is approved. Slots 3/4 can start independently.
+  // This is only a UI hint - the backend enforces the same rule.
+  const klStarted = isRoleCompleted(3) || isRoleCompleted(4);
+  const isWaitingForKL = (id) => (id === 1 || id === 2) && !klStarted;
 
   // Build verifier info from the same external approval data the old modal uses.
   // Match the logged-in user's NIK against the availableVerifiers list so that
@@ -202,6 +216,7 @@ const QuickFieldVerificationModal = ({ isOpen, onClose, onComplete, ajuanData })
   const handleRoleClick = (roleId) => {
     if (isRoleCompleted(roleId)) return;
     if (!eligibleRoleIds.includes(roleId)) return;
+    if (isWaitingForKL(roleId)) return;
     setSelectedRole(roleId);
     setShowRejectModal(false);
     setRejectReason("");
@@ -261,10 +276,54 @@ const QuickFieldVerificationModal = ({ isOpen, onClose, onComplete, ajuanData })
         }
       } else {
         showError("Gagal menyimpan verifikasi: " + (res.data?.message || "Terjadi kesalahan"));
+        // Status may be stale (e.g. KL approval not yet visible / changed by someone else):
+        // drop the selection and reload slot status from the backend.
+        setSelectedRole(null);
+        setReloadKey((k) => k + 1);
       }
     } catch (err) {
       console.error("Verification error:", err);
       showError("Terjadi kesalahan saat menyimpan verifikasi");
+    }
+  };
+
+  // Cancel one approved slot. Backend is the authority (token dept/level, stage still
+  // "Verifikasi Lapangan", fewer than 4 slots, exact row). After success OR error the
+  // authoritative status is reloaded and the parent list/detail is refreshed.
+  const handleCancelVerification = async (roleId) => {
+    if (cancellingRole !== null) return; // already in flight
+    const roleData = VERIFICATION_ROLES.find((r) => r.id === roleId);
+    const historyId = verifications[roleId]?.historyId;
+    if (!roleData || !historyId) {
+      showError("Data verifikasi belum termuat dengan benar. Data dimuat ulang, silakan coba lagi.");
+      setReloadKey((k) => k + 1);
+      return;
+    }
+
+    const confirmation = await showConfirmation(
+      `Batalkan verifikasi Tahap ${roleData.id}: ${roleData.title} pada permohonan ${ajuanData?.noPermohonan || "N/A"}? ` +
+        `Data verifikasi tahap ini akan dihapus permanen dan tidak dapat dikembalikan.`,
+      "Batalkan Verifikasi"
+    );
+    if (!confirmation?.isConfirmed) return;
+
+    setCancellingRole(roleId);
+    try {
+      const res = await dataAPI.cancelVerification(ajuanData?.id, historyId, roleId);
+      if (res?.data?.success) {
+        showSuccess(`Verifikasi Tahap ${roleData.id} (${roleData.title}) berhasil dibatalkan.`);
+      } else {
+        showError(res?.data?.message || "Gagal membatalkan verifikasi");
+      }
+    } catch (err) {
+      console.error("Cancel verification error:", err);
+      showError("Terjadi kesalahan saat membatalkan verifikasi");
+    } finally {
+      setCancellingRole(null);
+      setSelectedRole(null);
+      // Reload authoritative slot status + refresh parent (also on error: state may be stale)
+      setReloadKey((k) => k + 1);
+      onVerificationCancelled && onVerificationCancelled();
     }
   };
 
@@ -358,13 +417,19 @@ const QuickFieldVerificationModal = ({ isOpen, onClose, onComplete, ajuanData })
               <div className="grid grid-cols-2 gap-3">
                 {VERIFICATION_ROLES.map((role) => {
                   const completed = isRoleCompleted(role.id);
-                  const canAccess = eligibleRoleIds.includes(role.id);
+                  const hasRight = eligibleRoleIds.includes(role.id);
+                  const waitingForKL = hasRight && !completed && isWaitingForKL(role.id);
+                  const canAccess = hasRight && !waitingForKL;
                   const isSelected = selectedRole === role.id;
                   const disabled = completed || !canAccess;
 
+                  const showCancel =
+                    showCancelButtons && completed && completedCount < VERIFICATION_ROLES.length;
+                  const cancelling = cancellingRole === role.id;
+
                   return (
+                    <div key={role.id} className="flex flex-col gap-1">
                     <button
-                      key={role.id}
                       type="button"
                       disabled={disabled}
                       onClick={() => handleRoleClick(role.id)}
@@ -400,10 +465,26 @@ const QuickFieldVerificationModal = ({ isOpen, onClose, onComplete, ajuanData })
                           Verifikator: {verifications[role.id].userInfo.name}
                         </p>
                       )}
-                      {!canAccess && !completed && (
+                      {waitingForKL && (
+                        <p className="mt-1 text-xs text-amber-600 italic">
+                          Menunggu approval Pelaksana KL (Admin) atau Officer/SPV KL
+                        </p>
+                      )}
+                      {!hasRight && !completed && (
                         <p className="mt-1 text-xs text-gray-400 italic">Anda tidak memiliki akses</p>
                       )}
                     </button>
+                    {showCancel && (
+                      <button
+                        type="button"
+                        disabled={cancellingRole !== null}
+                        onClick={() => handleCancelVerification(role.id)}
+                        className="px-3 py-1.5 border border-red-300 text-red-700 bg-white rounded-lg hover:bg-red-50 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {cancelling ? "Membatalkan..." : "Batalkan verifikasi"}
+                      </button>
+                    )}
+                    </div>
                   );
                 })}
               </div>

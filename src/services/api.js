@@ -387,6 +387,25 @@ export const dataAPI = {
     }
   },
 
+  // Cancel ONE approved Verifikasi Lapangan slot (hard delete of that approval row).
+  // Only historyId + roleId are sent; the backend decides authority from the token.
+  cancelVerification: async (id, historyId, roleId) => {
+    try {
+      const response = await api.post(`/permohonan/${id}/verification/cancel`, { historyId, roleId });
+      return {
+        data: {
+          success: true,
+          message: response.data?.message || 'Verifikasi berhasil dibatalkan',
+          data: response.data?.data || null
+        }
+      };
+    } catch (error) {
+      return {
+        data: createApiError(error, 'Gagal membatalkan verifikasi')
+      };
+    }
+  },
+
   // Get reference data (combined from options endpoints)
   getReferenceData: async () => {
     try {

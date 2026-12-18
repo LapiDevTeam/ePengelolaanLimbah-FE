@@ -8,6 +8,8 @@ import { useAuth } from "../contexts/AuthContext";
 import { useConfigContext } from "../contexts/ConfigContext";
 import DownloadLabelModal from "../components/DownloadLabelModal";
 import QuickFieldVerificationModal from "../components/QuickFieldVerificationModal";
+import { useBodyScrollLock } from "../hooks/useCompactOverlay";
+import { getDisplayedLampiran, nextSortDirection, ariaSortFor, SORT_ASC } from "../utils/lampiranSort";
 
 const XIcon = () => (
   <div className="w-5 h-5 relative">
@@ -41,7 +43,11 @@ const DetailAjuan = ({ onNavigate, applicationId, navigationData = {}, asModal =
   const [rawApiData, setRawApiData] = useState(null); // Store raw API data
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  
+
+  // Modal usage is a fullscreen overlay on every viewport size (phone, tablet, PC).
+  // Page (non-modal) usage is never affected.
+  useBodyScrollLock(asModal);
+
   // Extract group from navigationData (prioritize direct group, then from.group)
   const group = navigationData?.group || navigationData?.from?.group || 'limbah-b3'; // default to limbah-b3
   
@@ -82,18 +88,11 @@ const DetailAjuan = ({ onNavigate, applicationId, navigationData = {}, asModal =
     setRefreshKey(prev => prev + 1);
   };
 
-  // Filter lampiran berdasarkan kriteria
-  const getFilteredLampiran = () => {
-    if (!data?.lampiran) return [];
-    
-    return data.lampiran.filter(item => {
-      return (
-        (lampiranFilter.namaLimbah === '' || item.namaLimbah.toLowerCase().includes(lampiranFilter.namaLimbah.toLowerCase())) &&
-        (lampiranFilter.bobot === '' || (item.bobot || '').toString().includes(lampiranFilter.bobot)) &&
-        (lampiranFilter.nomorAnalisa === '' || (item.nomorAnalisa || '').toLowerCase().includes(lampiranFilter.nomorAnalisa.toLowerCase()))
-      );
-    });
-  };
+  // Sort Nama Limbah (local, display-only). null = original order until first click.
+  const [namaSortDir, setNamaSortDir] = useState(null);
+
+  // Filter lampiran berdasarkan kriteria, lalu urutkan (tanpa mengubah data.lampiran)
+  const getFilteredLampiran = () => getDisplayedLampiran(data?.lampiran, lampiranFilter, namaSortDir);
 
   // If navigationData.fromView === 'approved', hide approve/reject actions
   const fromApprovedTab = navigationData?.fromView === 'approved';
@@ -308,22 +307,32 @@ const DetailAjuan = ({ onNavigate, applicationId, navigationData = {}, asModal =
   // Modal wrapper helper
   const wrapInModal = (content) => {
     if (!asModal) return content;
+
+    // Fullscreen overlay on all viewport sizes: fixed to the (dynamic) viewport,
+    // header pinned outside the scroll area so the close button is always
+    // reachable, and exactly one vertical scroll region (flex-1 + min-h-0).
+    // z-[60] sits above the app header (z-50); nested Approve/Reject/etc. modals
+    // render inside this stacking context and SweetAlert (z 1060) stays above
+    // everything. The list underneath stays mounted (no navigation).
     return (
       <div
-        className="fixed inset-x-0 top-16 bottom-0 bg-black/30 backdrop-blur-sm flex items-start justify-center z-40 p-4"
-        onClick={(e) => { if (e.target === e.currentTarget) handleBack(); }}
+        className="fixed inset-0 h-dvh z-[60] flex flex-col bg-white"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Detail Ajuan Pemusnahan"
       >
-        <div className="bg-white rounded-xl shadow-2xl w-full max-w-[95vw] max-h-[calc(100vh-5rem)] overflow-y-auto">
-          {/* Modal Close Header */}
-          <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-3 bg-white border-b border-gray-200 rounded-t-xl">
-            <h3 className="text-lg font-semibold text-gray-900">Detail Ajuan Pemusnahan</h3>
-            <button
-              onClick={handleBack}
-              className="text-gray-400 hover:text-gray-600 transition-colors"
-            >
-              <XIcon />
-            </button>
-          </div>
+        <div className="shrink-0 flex items-center justify-between gap-3 border-b border-gray-200 bg-white pl-[max(1rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
+          <h3 className="min-w-0 truncate text-lg font-semibold text-gray-900">Detail Ajuan Pemusnahan</h3>
+          <button
+            type="button"
+            onClick={handleBack}
+            aria-label="Tutup detail ajuan"
+            className="shrink-0 inline-flex h-11 w-11 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-700 active:bg-gray-200 transition-colors"
+          >
+            <XIcon />
+          </button>
+        </div>
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain bg-white pb-[env(safe-area-inset-bottom)]">
           {content}
         </div>
       </div>
@@ -393,12 +402,12 @@ const DetailAjuan = ({ onNavigate, applicationId, navigationData = {}, asModal =
           <span className="mx-2">›</span>
           <span className="text-gray-900">Detail Ajuan Pemusnahan</span>
         </nav>
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-3xl font-bold text-gray-900">Detail Ajuan Pemusnahan</h1>
             <p className="mt-2 text-gray-600">{getDescription()}</p>
           </div>
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             {/* Show Download Label together with Verifikasi Lapangan when verification step is active */}
             {data?.currentStepLevel === 3 && (
               <>
@@ -726,7 +735,9 @@ const DetailAjuan = ({ onNavigate, applicationId, navigationData = {}, asModal =
             Menampilkan {getFilteredLampiran().length} dari {data?.lampiran?.length || 0} data
           </div>
           
-          <div className="overflow-x-auto">
+          {/* Horizontal scroll only: overscroll-x-contain stops edge-swipe chaining while
+              vertical drags fall through to the single vertical scroll region. */}
+          <div className="max-w-full overflow-x-auto overscroll-x-contain">
             <table className="min-w-full divide-y divide-gray-200">
               <thead className="bg-green-600">
                 <tr>
@@ -742,8 +753,22 @@ const DetailAjuan = ({ onNavigate, applicationId, navigationData = {}, asModal =
                   <th className="px-6 py-3 text-left text-xs font-medium text-white uppercase tracking-wider">
                     Kode Limbah
                   </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-white uppercase tracking-wider">
-                    Nama Limbah
+                  <th
+                    scope="col"
+                    aria-sort={ariaSortFor(namaSortDir)}
+                    className="px-6 py-3 text-left text-xs font-medium text-white uppercase tracking-wider"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setNamaSortDir(nextSortDirection)}
+                      title={namaSortDir === SORT_ASC ? 'Urutkan Nama Limbah Z-A' : 'Urutkan Nama Limbah A-Z'}
+                      className="inline-flex items-center gap-1 uppercase tracking-wider font-medium hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-white rounded-sm"
+                    >
+                      Nama Limbah
+                      <span aria-hidden="true" data-testid="nama-sort-indicator">
+                        {namaSortDir === null ? '↕' : namaSortDir === SORT_ASC ? '▲' : '▼'}
+                      </span>
+                    </button>
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-white uppercase tracking-wider">
                     No. Bets/No. Analisa

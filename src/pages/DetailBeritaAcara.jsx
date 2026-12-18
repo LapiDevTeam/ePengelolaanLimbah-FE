@@ -18,6 +18,7 @@ import { getDownloadLampiranOptions } from "../constants/accessRights";
 import SigningWorkflowSteps from "../components/SigningWorkflowSteps";
 import { showSuccess, showError, showConfirmation } from "../utils/sweetAlert";
 import { showApiError } from "../utils/errorUi";
+import { useBodyScrollLock } from "../hooks/useCompactOverlay";
 
 // Use centralized Jakarta formatters so displayed timestamps match stored Jakarta wall-clock
 
@@ -28,7 +29,11 @@ const DetailBeritaAcara = ({ onNavigate, beritaAcaraId, navigationData = {}, asM
   const [verificationTimeRange, setVerificationTimeRange] = useState({ start: null, end: null });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  
+
+  // Modal usage is a fullscreen overlay on every viewport size (phone, tablet, PC).
+  // Page (non-modal) usage is never affected.
+  useBodyScrollLock(asModal);
+
   // Extract group from navigationData (prioritize direct group, then from.group)
   const group = navigationData?.group || navigationData?.from?.group || 'limbah-b3'; // default to limbah-b3
   
@@ -683,26 +688,32 @@ const DetailBeritaAcara = ({ onNavigate, beritaAcaraId, navigationData = {}, asM
   const renderFrame = (content) => {
     if (!asModal) return content;
 
+    // Fullscreen overlay on all viewport sizes: fixed to the (dynamic) viewport,
+    // header pinned outside the scroll area so the close button is always
+    // reachable, and exactly one vertical scroll region (flex-1 + min-h-0).
+    // z-[60] sits above the app header (z-50) and sidebar (z-40); SweetAlert
+    // (z 1060) stays above everything. The list underneath stays mounted
+    // (no navigation), so its filters, pagination and scroll are preserved.
     return (
       <div
-        className="fixed inset-0 z-50 bg-gray-900/45 backdrop-blur-sm p-3 md:p-6 flex items-start justify-center"
-        onMouseDown={(event) => {
-          if (event.target === event.currentTarget) {
-            handleBack();
-          }
-        }}
+        className="fixed inset-0 h-dvh z-[60] flex flex-col bg-gray-100"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Detail Berita Acara Pemusnahan"
       >
-        <div
-          className="relative w-full max-w-[95vw] max-h-[calc(100vh-1.5rem)] md:max-h-[calc(100vh-3rem)] overflow-y-auto bg-gray-100 rounded-xl shadow-2xl"
-          onMouseDown={(event) => event.stopPropagation()}
-        >
+        <div className="shrink-0 flex items-center justify-between gap-3 border-b border-gray-200 bg-white pl-[max(1rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
+          <h3 className="min-w-0 truncate text-lg font-semibold text-gray-900">Detail Berita Acara Pemusnahan</h3>
           <button
+            type="button"
             onClick={handleBack}
-            className="absolute right-4 top-4 z-10 w-9 h-9 inline-flex items-center justify-center rounded-lg bg-white text-gray-500 border border-gray-200 shadow-sm hover:text-gray-900 hover:bg-gray-50 transition-colors"
+            aria-label="Tutup detail berita acara"
             title="Tutup detail"
+            className="shrink-0 inline-flex h-11 w-11 items-center justify-center rounded-lg text-2xl leading-none text-gray-500 hover:bg-gray-100 hover:text-gray-700 active:bg-gray-200 transition-colors"
           >
-            ×
+            <span aria-hidden="true">×</span>
           </button>
+        </div>
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain bg-gray-100 pb-[env(safe-area-inset-bottom)]">
           {content}
         </div>
       </div>
@@ -774,7 +785,7 @@ const DetailBeritaAcara = ({ onNavigate, beritaAcaraId, navigationData = {}, asM
       : data.detailBAP.jamWaktu;
 
   return renderFrame(
-    <div className={`${asModal ? "p-4 md:p-6 pr-14" : "p-6"}`}>
+    <div className={`${asModal ? "p-4 md:p-6" : "p-6"}`}>
       {/* Breadcrumb */}
       <div className="mb-6">
         <nav className="text-sm text-gray-500 mb-2">

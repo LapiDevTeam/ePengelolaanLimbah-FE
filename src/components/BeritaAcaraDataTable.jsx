@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { dataAPI } from "../services/api";
 import { useAuth } from "../contexts/AuthContext";
 import { useConfigContext } from "../contexts/ConfigContext";
@@ -65,6 +65,11 @@ const BeritaAcaraDataTable = ({ onNavigate, onPendingApprovalChange, initialTab 
   const [activeTab, setActiveTab] = useState(initialTab);
   const [detailModal, setDetailModal] = useState({ isOpen: false, itemId: null });
   const [refreshKey, setRefreshKey] = useState(0);
+  // Tracks the last refreshKey the fetch effect handled, so a refresh triggered only
+  // by refreshKey (e.g. after signing inside the detail overlay) re-fetches in the
+  // background and keeps the current rows mounted instead of collapsing the table to
+  // "Loading data...". That keeps page height / scroll position, filters and pagination.
+  const lastFetchedRefreshKeyRef = useRef(0);
   const itemsPerPage = 8;
   const { user } = useAuth();
   const { getStatusStyle } = useConfigContext();
@@ -82,9 +87,12 @@ const BeritaAcaraDataTable = ({ onNavigate, onPendingApprovalChange, initialTab 
   }, [activeTab]);
 
   useEffect(() => {
+    const isBackgroundRefresh = lastFetchedRefreshKeyRef.current !== refreshKey;
+    lastFetchedRefreshKeyRef.current = refreshKey;
+
     const fetchBeritaAcara = async () => {
       try {
-        setLoading(true);
+        if (!isBackgroundRefresh) setLoading(true);
         setError(null);
         
         // Determine if we need to fetch all data for client-side filtering

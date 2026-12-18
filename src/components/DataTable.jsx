@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { dataAPI } from "../services/api";
 import { useAuth } from "../contexts/AuthContext";
 import { useConfigContext } from "../contexts/ConfigContext";
@@ -86,7 +86,12 @@ const DataTable = ({
   const [golonganOptions, setGolonganOptions] = useState(DEFAULT_GOLONGAN_OPTIONS);
   const [referenceLoading, setReferenceLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
-  
+  // Tracks the last refreshKey the fetch effect handled, so a refresh triggered only
+  // by refreshKey (e.g. closing the detail overlay) re-fetches in the background and
+  // keeps the current rows mounted instead of collapsing the table to "Loading data...".
+  // That keeps page height / scroll position, filters and pagination intact.
+  const lastFetchedRefreshKeyRef = useRef(0);
+
   // Get config context for status styling
   const { getStatusStyle } = useConfigContext();
   
@@ -140,9 +145,12 @@ const DataTable = ({
   }, [viewMode, requestNumberView]);
 
   useEffect(() => {
+    const isBackgroundRefresh = lastFetchedRefreshKeyRef.current !== refreshKey;
+    lastFetchedRefreshKeyRef.current = refreshKey;
+
     const fetchRequests = async () => {
       try {
-        setLoading(true);
+        if (!isBackgroundRefresh) setLoading(true);
         setError(null);
         
         let response;

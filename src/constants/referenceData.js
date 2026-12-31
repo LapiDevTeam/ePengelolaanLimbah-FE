@@ -65,6 +65,7 @@ export const GOLONGAN_JENIS_FILTER_MAP = {
     'Produk jadi',
   ],
   'Hormon': [
+    'Limbah terkontaminasi B3',
     'Residu proses produksi dan formulasi',
     'Bahan Baku',
     'Produk antara',
